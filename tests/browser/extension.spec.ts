@@ -655,3 +655,66 @@ test('missing browser features produce a clear startup error without partial UI'
   await page.getByTestId('review-action').click();
   await expect(page.locator('#click-count')).toHaveText('Host clicks: 1');
 });
+
+test('picker selects and annotates inside a same-origin Storybook preview iframe', async () => {
+  const page = await startPage('/storybook.html');
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const preview = page.frameLocator('#storybook-preview-iframe');
+  const storyButton = preview.getByTestId('story-button');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await storyButton.hover();
+  const hoverOverlays = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-vellum] *')]
+    .filter(el => getComputedStyle(el).getPropertyValue('position-anchor') === '--vellum-hover' && getComputedStyle(el).display !== 'none')
+    .map(el => { const r = el.getBoundingClientRect(); return { text: el.textContent, x: r.x, y: r.y, width: r.width }; }));
+  const hoverLabel = async () => (await hoverOverlays()).find(overlay => overlay.text)?.text ?? null;
+  await expect.poll(hoverLabel).toBe('button');
+  const buttonBox = (await storyButton.boundingBox())!;
+  const highlightBox = (await hoverOverlays()).find(overlay => !overlay.text)!;
+  expect(Math.abs(highlightBox.x - buttonBox.x)).toBeLessThan(2);
+  expect(Math.abs(highlightBox.y - buttonBox.y)).toBeLessThan(2);
+  expect(Math.abs(highlightBox.width - buttonBox.width)).toBeLessThan(2);
+  await page.screenshot({ path: 'artifacts/storybook-iframe-hover.png' });
+  await storyButton.click();
+  await expect(preview.locator('#story-clicks')).toHaveText('Story clicks: 0');
+  await page.getByPlaceholder('Add annotation...').fill('Button needs more contrast.');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const dot = page.getByRole('button', { name: 'Annotation 1', exact: true });
+  await expect(dot).toBeVisible();
+  const dotBox = (await dot.boundingBox())!;
+  expect(Math.abs(dotBox.x + dotBox.width / 2 - (buttonBox.x + buttonBox.width))).toBeLessThan(12);
+  await page.screenshot({ path: 'artifacts/storybook-iframe-annotated.png' });
+
+  await preview.locator('html').evaluate(() => window.scrollTo(0, 200));
+  await expect.poll(async () => (await dot.boundingBox())?.y ?? -1)
+    .toBeLessThan(dotBox.y - 150);
+
+  // Hold the preview so Vellum starts before the story frame has loaded.
+  let releasePreview = () => {};
+  const previewHeld = new Promise<void>(resolve => { releasePreview = resolve; });
+  await page.route('**/storybook-preview.html?id=button--primary', async route => {
+    await previewHeld;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: 'commit' });
+  await page.waitForSelector('#storybook-preview-iframe');
+  await clickAction(page);
+  await expect.poll(actionTitle).toBe('Stop Vellum');
+  await expect(page.getByRole('button', { name: 'Annotation 1', exact: true })).toHaveCount(0);
+  releasePreview();
+  await expect(page.getByRole('button', { name: 'Annotation 1', exact: true })).toBeVisible();
+  await page.unroute('**/storybook-preview.html?id=button--primary');
+
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.frameLocator('#cross-origin-frame').getByTestId('story-button').hover();
+  await page.waitForTimeout(300);
+  expect(await hoverLabel()).toBeNull();
+  await page.locator('#story-link').hover();
+  await expect.poll(hoverLabel).toBe('p');
+  await page.keyboard.press('Escape');
+  await clickAction(page);
+  await expect.poll(actionTitle).toBe('Start Vellum');
+  await storyButton.click();
+  await expect(preview.locator('#story-clicks')).toHaveText('Story clicks: 1');
+  expect(errors).toEqual([]);
+});

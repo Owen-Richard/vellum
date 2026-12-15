@@ -1,4 +1,5 @@
 import { calculate as calculateSpecificity } from 'specificity';
+import { isElement } from './frames';
 
 /**
  * Returns only CSS declarations that come from authored stylesheet rules
@@ -131,7 +132,8 @@ type LayerRank = number | typeof UNLAYERED;
  *   - `CSSLayerStatementRule` (e.g. `@layer reset, base, components;`)
  *   - `CSSLayerBlockRule`     (e.g. `@layer common { ... }`)
  */
-function buildLayerOrder(): Map<string, number> {
+function buildLayerOrder(doc: Document): Map<string, number> {
+  const view = doc.defaultView ?? window;
   const order = new Map<string, number>();
   const register = (path: string) => {
     if (!order.has(path)) order.set(path, order.size);
@@ -150,7 +152,7 @@ function buildLayerOrder(): Map<string, number> {
       // CSSLayerBlockRule has `name` and a body (it's a CSSGroupingRule).
       // CSSMediaRule / CSSSupportsRule / CSSContainerRule are also grouping
       // rules but their `name` is undefined.
-      if (rule instanceof CSSGroupingRule) {
+      if (rule instanceof view.CSSGroupingRule) {
         const name = (rule as unknown as { name?: string }).name;
         if (typeof name === 'string' && name.length > 0) {
           const path = parentPath ? `${parentPath}.${name}` : name;
@@ -162,8 +164,8 @@ function buildLayerOrder(): Map<string, number> {
       }
     }
   };
-  for (const sheet of Array.from(document.styleSheets)) {
-    if (sheet.ownerNode instanceof Element && sheet.ownerNode.hasAttribute('data-vellum-selecting')) continue;
+  for (const sheet of Array.from(doc.styleSheets)) {
+    if (isElement(sheet.ownerNode) && sheet.ownerNode.hasAttribute('data-vellum-selecting')) continue;
     try {
       walk(sheet.cssRules, null);
     } catch {
@@ -174,17 +176,17 @@ function buildLayerOrder(): Map<string, number> {
 }
 
 /** Check whether a conditional at-rule (`@media` / `@supports`) matches the current environment. */
-function conditionMatches(rule: CSSRule): boolean {
-  if (rule instanceof CSSMediaRule) {
+function conditionMatches(rule: CSSRule, view: Window & typeof globalThis): boolean {
+  if (rule instanceof view.CSSMediaRule) {
     try {
-      return window.matchMedia(rule.media.mediaText).matches;
+      return view.matchMedia(rule.media.mediaText).matches;
     } catch {
       return false;
     }
   }
-  if (rule instanceof CSSSupportsRule) {
+  if (rule instanceof view.CSSSupportsRule) {
     try {
-      return CSS.supports(rule.conditionText);
+      return view.CSS.supports(rule.conditionText);
     } catch {
       return false;
     }
@@ -215,7 +217,10 @@ export function collectCascadeSources(
   el: HTMLElement,
   includeInline = true,
 ): CascadeResult {
-  const layerOrder = buildLayerOrder();
+  // Elements from same-origin child frames use that frame's sheets and realm.
+  const doc = el.ownerDocument;
+  const view = doc.defaultView ?? window;
+  const layerOrder = buildLayerOrder(doc);
 
   const collectMatchingRules = (
     rules: CSSRuleList,
@@ -225,7 +230,7 @@ export function collectCascadeSources(
   ): MatchedRule[] => {
     const matches: MatchedRule[] = [];
     for (const rule of Array.from(rules)) {
-      if (rule instanceof CSSStyleRule) {
+      if (rule instanceof view.CSSStyleRule) {
         try {
           if (el.matches(rule.selectorText)) {
             matches.push({
@@ -241,18 +246,18 @@ export function collectCascadeSources(
         continue;
       }
 
-      if (!(rule instanceof CSSGroupingRule)) continue;
+      if (!(rule instanceof view.CSSGroupingRule)) continue;
 
       // Determine wrapper kind, condition, label, and how it affects layer path.
       let label = '';
       let nextLayerPath = layerPath;
       let nextContainerUnknown = containerQueryUnknown;
 
-      if (rule instanceof CSSMediaRule) {
-        if (!conditionMatches(rule)) continue; // doesn't apply in this env
+      if (rule instanceof view.CSSMediaRule) {
+        if (!conditionMatches(rule, view)) continue; // doesn't apply in this env
         label = `@media ${rule.conditionText || rule.media.mediaText}`;
-      } else if (rule instanceof CSSSupportsRule) {
-        if (!conditionMatches(rule)) continue;
+      } else if (rule instanceof view.CSSSupportsRule) {
+        if (!conditionMatches(rule, view)) continue;
         label = `@supports ${rule.conditionText}`;
       } else if (
         // CSSContainerRule isn't in lib.dom for all TS targets; detect by name.
@@ -294,8 +299,8 @@ export function collectCascadeSources(
 
   // Gather across all stylesheets.
   const allMatches: MatchedRule[] = [];
-  for (const sheet of Array.from(document.styleSheets)) {
-    if (sheet.ownerNode instanceof Element && sheet.ownerNode.hasAttribute('data-vellum-selecting')) continue;
+  for (const sheet of Array.from(doc.styleSheets)) {
+    if (isElement(sheet.ownerNode) && sheet.ownerNode.hasAttribute('data-vellum-selecting')) continue;
     let rules: CSSRuleList;
     try {
       rules = sheet.cssRules;

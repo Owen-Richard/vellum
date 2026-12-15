@@ -112,8 +112,10 @@ expose other origins, arbitrary extension storage keys, or extension APIs.
 ## Limits
 
 - Browser-internal pages, extension stores, PDFs, and file URLs are not supported.
-- Inspection is limited to the top document. Cross-origin frames and closed
-  shadow roots are not traversed.
+- Vellum runs in the top document. The picker also reaches same-origin frames,
+  such as the Storybook preview iframe when Storybook serves it from the same
+  origin. Cross-origin frames and closed shadow roots are not traversed. The
+  layer tree shows only the top document.
 - Native HTML auto popovers can close when you click outside them, including
   the Vellum toolbar. Press `S` to enter selection without clicking outside.
   Host handlers already registered on window capture can also run before

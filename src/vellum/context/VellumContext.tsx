@@ -283,7 +283,7 @@ export function VellumProvider({
       if (!hasRemovals) return;
 
       const sel = selectedElRef.current;
-      if (sel && !document.contains(sel)) {
+      if (sel && !sel.isConnected) {
         dispatch({ type: 'CLEAR_SELECTION' });
       }
     });

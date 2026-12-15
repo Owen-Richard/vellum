@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Story preview</title>
+  <style>
+    body { margin: 0; padding: 32px; font: 14px system-ui, sans-serif; }
+    .card { padding: 24px; border: 1px solid #ccc; border-radius: 12px; max-width: 320px; }
+    .story-button { padding: 8px 16px; border-radius: 6px; border: 0; background: #1ea7fd; color: white; }
+    .spacer { height: 900px; }
+  </style>
+</head>
+<body>
+  <div id="storybook-root">
+    <div class="card">
+      <h2>Primary button</h2>
+      <button class="story-button" data-testid="story-button">Story button</button>
+      <p id="story-clicks">Story clicks: 0</p>
+    </div>
+    <div class="spacer"></div>
+  </div>
+  <script>
+    let clicks = 0;
+    document.querySelector('.story-button').addEventListener('click', () => {
+      document.querySelector('#story-clicks').textContent = `Story clicks: ${++clicks}`;
+    });
+  </script>
+</body>
+</html>

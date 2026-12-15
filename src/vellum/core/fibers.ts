@@ -7,6 +7,7 @@ import {
   getNearestHostFibers,
   type Fiber,
 } from 'bippy';
+import { isElement } from './frames';
 
 /**
  * Walk up from a host fiber to find the nearest meaningful composite fiber (React component).
@@ -43,7 +44,7 @@ export function getRenderedElements(fiber: Fiber): HTMLElement[] {
   for (const hf of hostFibers) {
     // Accept both HTMLElement and SVGElement so components that render SVG
     // are still represented. Downstream code only touches Element-level APIs.
-    if (hf.stateNode instanceof Element) {
+    if (isElement(hf.stateNode)) {
       elements.push(hf.stateNode as HTMLElement);
     }
   }

@@ -1,3 +1,5 @@
+import { isHTMLElement } from './frames';
+
 /**
  * Returns true when the element is not rendered to the user — covers
  * `display: none`, `visibility: hidden`, ancestor visibility, and elements
@@ -34,7 +36,7 @@ export function isElementHidden(el: Element): boolean {
       // fall through to legacy path
     }
   }
-  if (el instanceof HTMLElement) {
+  if (isHTMLElement(el)) {
     if (el.offsetParent !== null) return false;
     // <body>, <html>, and position:fixed elements have null offsetParent
     // even when rendered — confirm via client rects.

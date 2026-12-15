@@ -1,5 +1,6 @@
 import type { DisplayFilters } from './filters/types';
 import { IDENTITY_DISPLAY_FILTERS } from './filters/compose';
+import { isHTMLElement } from './frames';
 
 export type ElementDetail = 'short' | 'medium' | 'full' | 'react';
 
@@ -90,7 +91,7 @@ function getFilteredClasses(element: Element, filters: DisplayFilters): string[]
 /** Get a truncated text preview from an element. */
 function getTextPreview(element: Element, maxLength: number): string {
   const raw =
-    element instanceof HTMLElement
+    isHTMLElement(element)
       ? (element.innerText?.trim() ?? '')
       : (element.textContent?.trim() ?? '');
   if (!raw) return '';

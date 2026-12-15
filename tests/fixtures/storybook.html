@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Storybook fixture</title>
+  <style>
+    body { margin: 0; }
+    .app { height: 100vh; display: grid; grid-template-columns: 220px 1fr; font: 14px system-ui, sans-serif; }
+    nav { padding: 16px; border-right: 1px solid #ddd; background: #f6f9fc; }
+    main { display: grid; grid-template-rows: 1fr 160px; min-height: 0; }
+    #storybook-preview-wrapper, iframe { min-height: 0; box-sizing: border-box; }
+    iframe { border: 0; width: 100%; height: 100%; }
+    #storybook-preview-wrapper { padding: 24px; background: #eee; }
+    #storybook-preview-iframe { border: 4px solid #999; background: white; }
+  </style>
+</head>
+<body>
+  <div class="app">
+  <nav aria-label="Stories"><strong>Components</strong><p id="story-link">Button / Primary</p></nav>
+  <main>
+    <div id="storybook-preview-wrapper">
+      <iframe id="storybook-preview-iframe" title="storybook-preview-iframe" src="/storybook-preview.html?id=button--primary"></iframe>
+    </div>
+    <iframe id="cross-origin-frame" title="cross-origin" src="http://localhost:5198/storybook-preview.html?id=cross"></iframe>
+  </main>
+  </div>
+</body>
+</html>

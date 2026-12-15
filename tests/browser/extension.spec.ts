@@ -689,10 +689,21 @@ test('picker selects and annotates inside a same-origin Storybook preview iframe
   await expect.poll(async () => (await dot.boundingBox())?.y ?? -1)
     .toBeLessThan(dotBox.y - 150);
 
-  await page.reload();
+  // Hold the preview so Vellum starts before the story frame has loaded.
+  let releasePreview = () => {};
+  const previewHeld = new Promise<void>(resolve => { releasePreview = resolve; });
+  await page.route('**/storybook-preview.html?id=button--primary', async route => {
+    await previewHeld;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: 'commit' });
+  await page.waitForSelector('#storybook-preview-iframe');
   await clickAction(page);
   await expect.poll(actionTitle).toBe('Stop Vellum');
+  await expect(page.getByRole('button', { name: 'Annotation 1', exact: true })).toHaveCount(0);
+  releasePreview();
   await expect(page.getByRole('button', { name: 'Annotation 1', exact: true })).toBeVisible();
+  await page.unroute('**/storybook-preview.html?id=button--primary');
 
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await page.frameLocator('#cross-origin-frame').getByTestId('story-button').hover();

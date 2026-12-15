@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getFiberFromHostInstance, type FiberRoot } from 'bippy';
+import { childFrameDocuments, isElement } from '../core/frames';
 
 function findFiberRoot(): FiberRoot | null {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, {
@@ -27,19 +28,46 @@ export function useFiberRoot() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
+      observeFrames();
       setSnapshot(prev => ({ fiberRoot: findFiberRoot(), treeRevision: prev.treeRevision + 1 }));
+    };
+    const schedule = () => {
+      if (timer) return;
+      timer = setTimeout(() => { timer = undefined; refresh(); }, 100);
     };
     const observer = new MutationObserver(records => {
       const hostChanged = records.some(record =>
-        !(record.target instanceof Element && record.target.closest('[data-vellum]')) &&
+        !(isElement(record.target) && record.target.closest('[data-vellum]')) &&
         [...record.addedNodes, ...record.removedNodes].some(node =>
-          !(node instanceof Element && node.hasAttribute('data-vellum'))));
-      if (!hostChanged || timer) return;
-      timer = setTimeout(() => { timer = undefined; refresh(); }, 100);
+          !(isElement(node) && node.hasAttribute('data-vellum'))));
+      if (hostChanged) schedule();
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    // Same-origin frames (e.g. a Storybook preview) can load or re-render
+    // after Vellum starts; watch them so saved notes re-resolve.
+    const observed = new WeakSet<Node>();
+    const observe = (root: HTMLElement | null) => {
+      if (!root || observed.has(root)) return;
+      observed.add(root);
+      observer.observe(root, { childList: true, subtree: true });
+    };
+    const observeFrames = () => {
+      for (const doc of childFrameDocuments()) observe(doc.body);
+    };
+    const handleLoad = (event: Event) => {
+      const tag = isElement(event.target) ? event.target.tagName : '';
+      if (tag !== 'IFRAME' && tag !== 'FRAME') return;
+      observeFrames();
+      schedule();
+    };
+    observe(document.body);
+    observeFrames();
+    document.addEventListener('load', handleLoad, true);
     refresh();
-    return () => { observer.disconnect(); clearTimeout(timer); };
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('load', handleLoad, true);
+      clearTimeout(timer);
+    };
   }, []);
   return snapshot;
 }
